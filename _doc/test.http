@@ -1,0 +1,8 @@
+###
+POST http://localhost:8080/joda/access
+Content-Type: application/json
+
+{
+  "jediId": "obiwan",
+  "holocronId": "sith_artifacts"
+}
