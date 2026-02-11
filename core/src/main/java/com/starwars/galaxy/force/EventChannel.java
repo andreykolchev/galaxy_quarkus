@@ -98,7 +98,7 @@ public class EventChannel<T> {
      */
     public EventChannel(String name) {
         this.name = name;
-        this.processingThread = Thread.startVirtualThread(this::process);
+        this.processingThread = Thread.startVirtualThread(() -> process());
     }
 
     /**
@@ -124,7 +124,7 @@ public class EventChannel<T> {
     public void publish(T message) {
         try {
             queue.put(message);
-        } catch (InterruptedException _) {
+        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
     }
@@ -145,7 +145,7 @@ public class EventChannel<T> {
                     listener.accept(message);
                 }
             }
-        } catch (InterruptedException _) {
+        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
     }

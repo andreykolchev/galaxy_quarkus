@@ -140,7 +140,7 @@ public class JsonUtil {
             while ((line = reader.readLine()) != null) {
                 sb.append(line);
             }
-        } catch (IOException _) {
+        } catch (IOException e) {
             throw new IllegalArgumentException("File: " + fileName + "could not be read.");
         }
         return sb.toString();

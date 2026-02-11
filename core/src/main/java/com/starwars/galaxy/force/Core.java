@@ -145,7 +145,7 @@ public class Core {
     private static Set<Class<?>> findAllClasses(Set<String> packages) {
         Set<Class<?>> classes = new HashSet<>();
         for (String pkg : packages) {
-            Reflections reflections = new Reflections(pkg, Scanners.SubTypes.filterResultsBy(_ -> true));
+            Reflections reflections = new Reflections(pkg, Scanners.SubTypes.filterResultsBy(res -> true));
             classes.addAll(reflections.getSubTypesOf(Object.class));
         }
         return classes;
@@ -160,7 +160,7 @@ public class Core {
     private static Set<Class<?>> findAllHandlerClasses(Set<String> packages) {
         Set<Class<?>> classes = new HashSet<>();
         for (String pkg : packages) {
-            Reflections reflections = new Reflections(pkg, Scanners.SubTypes.filterResultsBy(_ -> true));
+            Reflections reflections = new Reflections(pkg, Scanners.SubTypes.filterResultsBy(res -> true));
             classes.addAll(reflections.getSubTypesOf(RestHandler.class));
         }
         return classes;

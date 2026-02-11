@@ -106,7 +106,7 @@ public class Synchronizer<K, V> {
     // Internal helper: returns existing or new CompletableFuture
     private CompletableFuture<V> getFuture(K key) {
         timestamps.putIfAbsent(key, System.currentTimeMillis());
-        return pending.computeIfAbsent(key, _ -> new CompletableFuture<>());
+        return pending.computeIfAbsent(key, e -> new CompletableFuture<>());
     }
 
     /**
