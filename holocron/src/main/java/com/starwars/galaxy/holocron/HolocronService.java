@@ -1,16 +1,18 @@
 package com.starwars.galaxy.holocron;
 
-import com.starwars.galaxy.force.Core;
-import com.starwars.galaxy.force.EventChannel;
 import com.starwars.galaxy.model.Messages.CheckHolocronAccessLevelCommand;
 import com.starwars.galaxy.model.Messages.HolocronAccessLevelEvent;
+import io.smallrye.common.annotation.RunOnVirtualThread;
+import jakarta.enterprise.context.ApplicationScoped;
+import org.eclipse.microprofile.reactive.messaging.Incoming;
+import org.eclipse.microprofile.reactive.messaging.Outgoing;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
 import java.util.Set;
 
 @Slf4j
-@Core.Singleton
+@ApplicationScoped
 public class HolocronService {
 
     private static final Map<String, Set<String>> HOLOCRON_ACCESS = Map.of(
@@ -19,16 +21,12 @@ public class HolocronService {
             "youngling_lessons", Set.of("YOUNGLING", "PADAWAN")
     );
 
-    private final EventChannel<HolocronAccessLevelEvent> holocronResponses;
-
-    public HolocronService() {
-        Core.<EventChannel<CheckHolocronAccessLevelCommand>>getChannel("holocron.commands").addListener(this::onCommand);
-        this.holocronResponses = Core.getChannel("holocron.responses");
-    }
-
-    private void onCommand(CheckHolocronAccessLevelCommand evt) {
+    @Incoming("holocron-commands")
+    @Outgoing("holocron-responses")
+    @RunOnVirtualThread
+    public HolocronAccessLevelEvent onCommand(CheckHolocronAccessLevelCommand evt) {
         Set<String> levels = HOLOCRON_ACCESS.getOrDefault(evt.holocronId(), Set.of());
-        holocronResponses.publish(new HolocronAccessLevelEvent(evt.sagaId(), levels));
-//        log.info("Holocron [{}] access levels -> {}", evt.holocronId(), levels);
+        log.info("Holocron [{}] access levels -> {}", evt.holocronId(), levels);
+        return new HolocronAccessLevelEvent(evt.sagaId(), levels);
     }
 }

@@ -1,47 +1,48 @@
 package com.starwars.galaxy.joda;
 
-import com.starwars.galaxy.force.Core;
-import com.starwars.galaxy.force.EventChannel;
-import com.starwars.galaxy.force.RestHandler;
 import com.starwars.galaxy.force.Synchronizer;
 import com.starwars.galaxy.model.Messages.ForceAccessDecisionEvent;
-import com.starwars.galaxy.utils.JsonUtil;
-import com.sun.net.httpserver.HttpExchange;
+import io.smallrye.common.annotation.RunOnVirtualThread;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import org.eclipse.microprofile.reactive.messaging.Incoming;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.IOException;
-import java.time.Duration;
 import java.util.UUID;
 
-import static com.starwars.galaxy.utils.WaitUtils.await;
-
 @Slf4j
-@Core.Resource("/joda/access")
-public class JodaController extends RestHandler {
+@Path("/joda/access")
+@ApplicationScoped
+public class JodaController {
 
-    private final JodaSagaOrchestrator jodaSagaOrchestrator;
-    private final Synchronizer<String, ForceAccessDecisionEvent> synchronizer;
+    @Inject
+    JodaSagaOrchestrator jodaSagaOrchestrator;
 
-    public JodaController() {
-        this.jodaSagaOrchestrator = Core.getInstanceByClass(JodaSagaOrchestrator.class);
-        this.synchronizer = new Synchronizer<>();
-        Core.<EventChannel<ForceAccessDecisionEvent>>getChannel("joda.decisions")
-                .addListener(message -> this.synchronizer.completeValue(message.sagaId(), message));
+    private final Synchronizer<String, ForceAccessDecisionEvent> synchronizer = new Synchronizer<>();
+
+    @Incoming("joda-decisions")
+    public void onDecision(ForceAccessDecisionEvent message) {
+        this.synchronizer.completeValue(message.sagaId(), message);
     }
 
-    @Override
-    protected void handlePost(HttpExchange exchange) throws IOException {
-        //prepare params
-        AccessRequest body = JsonUtil.jsonToObject(readRequestBody(exchange), AccessRequest.class);
+    @POST
+    @RunOnVirtualThread
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public ForceAccessDecisionEvent handle(AccessRequest body) {
         //start saga
         String sagaId = UUID.randomUUID().toString();
         jodaSagaOrchestrator.startSaga(sagaId, body.jediId, body.holocronId);
         //response
-        ForceAccessDecisionEvent access = synchronizer.awaitValue(sagaId);
-        sendJsonResponse(exchange, 200, access);
+        return synchronizer.awaitValue(sagaId);
     }
 
     @Data

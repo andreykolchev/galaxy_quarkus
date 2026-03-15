@@ -17,7 +17,14 @@
         <dependency>
             <groupId>com.starwars.galaxy</groupId>
             <artifactId>core</artifactId>
-            <version>1.0.0</version>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-rest-jackson</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-messaging</artifactId>
         </dependency>
     </dependencies>
 

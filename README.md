@@ -61,15 +61,23 @@ com.starwars.galaxy
 git clone https://github.com/andreykolchev/galaxy.git
 ```
 
-### Step 2: Engage the hyperdrive
+### Step 2: Engage the hyperdrive (Dev Mode)
 ```bash
-./mvnw clean package
-java -jar target/galaxy.jar
+# Run from the root of the project
+mvn quarkus:dev -pl app
 ```
 
-### Step 3: Send a POST request to the Force
+### Step 3: Package and Run (Production Mode)
 ```bash
-curl -X POST http://localhost:8080/joda/access   -H "Content-Type: application/json"   -d '{"jediId":"obiwan", "holocronId":"sith_artifacts"}'
+mvn clean package
+java -jar app/target/quarkus-app/quarkus-run.jar
+```
+
+### Step 4: Send a POST request to the Force
+```bash
+curl -X POST http://localhost:8080/joda/access \
+  -H "Content-Type: application/json" \
+  -d '{"jediId":"obiwan", "holocronId":"sith_artifacts"}'
 ```
 
 #### Expected Transmission

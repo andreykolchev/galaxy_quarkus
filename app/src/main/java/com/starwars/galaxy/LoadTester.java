@@ -33,7 +33,7 @@ public class LoadTester {
     private static final int MIN_RPS = 100;
     private static final int MAX_RPS = 1000;
     private static final int STEP_RPS = 50;
-    private static final String TARGET_MAIN_CLASS = "com.starwars.galaxy.GalaxyMain";
+    private static final String TARGET_MAIN_CLASS = "app/target/quarkus-app/quarkus-run.jar";
     private static final String TARGET_URL = "http://localhost:8080/joda/access";
     private static final String JSON_BODY = """
             {
