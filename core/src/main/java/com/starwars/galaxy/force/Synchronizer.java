@@ -2,8 +2,12 @@ package com.starwars.galaxy.force;
 
 import java.util.Map;
 import java.util.concurrent.*;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-public class Synchronizer<K, V> {
+public class Synchronizer<K, V> implements AutoCloseable {
+
+    private static final Logger LOGGER = Logger.getLogger(Synchronizer.class.getName());
 
     /**
      * The sacred map of pending futures — where hopes and awaits are stored.
@@ -16,6 +20,8 @@ public class Synchronizer<K, V> {
     private final long timeoutSeconds;
 
     private final ConcurrentHashMap<K, Long> timestamps = new ConcurrentHashMap<>();
+
+    private final ScheduledExecutorService cleaner;
 
     /**
      * Constructs a Synchronizer with a default 30-second timeout —
@@ -32,11 +38,17 @@ public class Synchronizer<K, V> {
      *                       succumbs to the dark side of the TimeoutException.
      */
     public Synchronizer(long timeoutSeconds) {
+        if (timeoutSeconds <= 0) {
+            throw new IllegalArgumentException("timeoutSeconds must be positive");
+        }
         this.timeoutSeconds = timeoutSeconds;
         //Background cleanup that automatically removes old entries.
-        try (ScheduledExecutorService cleaner = Executors.newSingleThreadScheduledExecutor()) {
-            cleaner.scheduleAtFixedRate(this::cleanupOrphans, timeoutSeconds, timeoutSeconds, TimeUnit.SECONDS);
-        }
+        this.cleaner = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "synchronizer-cleanup");
+            t.setDaemon(true);
+            return t;
+        });
+        cleaner.scheduleAtFixedRate(this::cleanupOrphans, timeoutSeconds, timeoutSeconds, TimeUnit.SECONDS);
     }
 
     // Internal helper: returns existing or new CompletableFuture
@@ -68,21 +80,17 @@ public class Synchronizer<K, V> {
      */
     public V awaitValue(K key) {
         try {
-            V value = getFuture(key).get(timeoutSeconds, TimeUnit.SECONDS);
-            pending.remove(key);
-            timestamps.remove(key);
-            return value;
+            return getFuture(key).get(timeoutSeconds, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
-            pending.remove(key);
-            timestamps.remove(key);
             throw new TimeoutExceptionWrapper("Timeout waiting for key: " + key, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Thread interrupted while waiting for key: " + key, e);
         } catch (ExecutionException e) {
+            throw new IllegalStateException("Error while waiting for key: " + key, e);
+        } finally {
             pending.remove(key);
             timestamps.remove(key);
-            throw new IllegalStateException("Error while waiting for key: " + key, e);
         }
     }
 
@@ -95,11 +103,10 @@ public class Synchronizer<K, V> {
      * </p>
      *
      * @param key   the key that identifies the awaiting future.
-     * @param value the value to fulfill the waiting thread’s destiny.
+     * @param value the value to fulfill the waiting thread's destiny.
      */
     public void completeValue(K key, V value) {
         getFuture(key).complete(value);
-        pending.remove(key);
     }
 
     /**
@@ -118,19 +125,31 @@ public class Synchronizer<K, V> {
      * Cleans up orphaned or long-forgotten futures from the pending map.
      **/
     private void cleanupOrphans() {
-        long now = System.currentTimeMillis();
-        long ttlMillis = TimeUnit.SECONDS.toMillis(timeoutSeconds * 2); // allow a bit longer grace period
+        try {
+            long now = System.currentTimeMillis();
+            long ttlMillis = TimeUnit.SECONDS.toMillis(timeoutSeconds * 2); // allow a bit longer grace period
 
-        for (Map.Entry<K, Long> entry : timestamps.entrySet()) {
-            if (now - entry.getValue() > ttlMillis) {
-                K key = entry.getKey();
-                CompletableFuture<V> f = pending.remove(key);
-                timestamps.remove(key);
-                if (f != null && !f.isDone()) {
-                    f.completeExceptionally(new TimeoutException("Expired due to TTL cleanup for key: " + key));
+            for (Map.Entry<K, Long> entry : timestamps.entrySet()) {
+                if (now - entry.getValue() > ttlMillis) {
+                    K key = entry.getKey();
+                    CompletableFuture<V> f = pending.remove(key);
+                    timestamps.remove(key);
+                    if (f != null && !f.isDone()) {
+                        f.completeExceptionally(new TimeoutException("Expired due to TTL cleanup for key: " + key));
+                    }
                 }
             }
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "Error during orphan cleanup", e);
         }
+    }
+
+    /**
+     * Shuts down the background cleanup executor.
+     */
+    @Override
+    public void close() {
+        cleaner.shutdownNow();
     }
 
     /**

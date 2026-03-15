@@ -1,169 +1,165 @@
-# 🌌 STAR WARS GALAXY FRAMEWORK  
-### Episode III½ — **THE FRAMEWORK STRIKES BACK**
+# Galaxy Quarkus
 
-> “In a codebase far, far away, one developer dared to bring balance to modular monoliths…”
+Galaxy Quarkus is a small Star Wars-themed Quarkus modular monolith that demonstrates a request/response saga inside one JVM.
 
----
+The application exposes one HTTP endpoint, starts an in-memory saga, uses MicroProfile Reactive Messaging channels to coordinate module work, and returns the final access decision to the caller. Quarkus CDI provides module wiring, and request/message handlers run on virtual threads where annotated.
 
-## 🪐 Overview
+## Current Architecture
 
-Welcome, young Padawan.  
-You have discovered the **Galaxy Framework**, an elegant modular monolith for a more civilized age.
-
-Forget microservices chaos, Kubernetes drama, and event-bus wars —  
-here, the **Force binds all modules together** in harmony and async orchestration.
-
-### ⚡ Architecture at Hyperspeed
-✅ Modular Monolith  
-✅ Core = lightweight DI + HTTP + EventChannels  
-✅ Joda = Orchestrator (Saga of the Force)  
-✅ Jedi + Holocron = Domain Modules  
-✅ Fully async using Virtual Threads  
-✅ Elegant Star Wars–themed architecture  
-
-The result?  
-A **fast, async, zero-boilerplate Java galaxy** where modules communicate through EventChannels and sagas are orchestrated by Joda, the wise one.
-
----
-
-## ⚙️ Structure of the Galaxy
-
-```
-com.starwars.galaxy
-├── GalaxyMain.java         ← The chosen one (entry point)
-│
-├── force/                  ← The Core Force (DI + HTTP + async)
-│   ├── Core.java           ← Master of registration
-│   ├── EventChannel.java   ← A New Thread awakens
-│   ├── Synchronizer.java   ← The Synchronizer Strikes Back
-│   └── RestHandler.java    ← Return of the Request
-│
-├── jedi/                   ← The Jedi Order
-│   └── JediService.java    ← Knows the rank of every Jedi
-│
-├── holocron/               ← Ancient knowledge archives
-│   └── HolocronService.java← Guards access with the wisdom of the Masters
-│
-├── joda/                   ← The Orchestrator
-│   ├── JodaSagaOrchestrator.java ← Runs the Saga of the Force
-│   └── JodaController.java        ← REST endpoint for Force access
-│
-└── model/                  ← The codex of messages
-    └── Messages.java
+```text
+galaxy
+├── app        Quarkus runtime module and application configuration
+├── core       Shared records, Synchronizer, and utility classes
+├── joda       REST controller and saga orchestrator
+├── jedi       Jedi rank lookup module
+└── holocron   Holocron access-level lookup module
 ```
 
----
+### Modules
 
-## 🚀 Launch Sequence
+| Module | Responsibility |
+| --- | --- |
+| `app` | Assembles the Quarkus application, depends on all feature modules, configures container image metadata, and logs a startup banner. |
+| `core` | Contains shared message records in `Messages`, the blocking request/async event bridge `Synchronizer`, and date/wait utilities. |
+| `joda` | Owns `POST /joda/access`, starts sagas, sends commands, receives responses, and emits the final `ForceAccessDecisionEvent`. |
+| `jedi` | Consumes `jedi-commands` and returns Jedi ranks on `jedi-responses`. |
+| `holocron` | Consumes `holocron-commands` and returns allowed rank sets on `holocron-responses`. |
 
-### Step 1: Clone this galactic repository
+## Runtime Flow
+
+1. `JodaController` receives `POST /joda/access`.
+2. The controller creates a `sagaId` and calls `JodaSagaOrchestrator.startSaga`.
+3. `JodaSagaOrchestrator` sends `CheckJediRankCommand` to `jedi-commands`.
+4. `JediService` looks up the rank and emits `JediRankEvent` to `jedi-responses`.
+5. `JodaSagaOrchestrator` receives the rank, then sends `CheckHolocronAccessLevelCommand` to `holocron-commands`.
+6. `HolocronService` looks up allowed ranks and emits `HolocronAccessLevelEvent` to `holocron-responses`.
+7. `JodaSagaOrchestrator` checks whether the Jedi rank is allowed, emits `ForceAccessDecisionEvent` to `joda-decisions`, and removes the saga state.
+8. `JodaController` receives the decision and completes the waiting HTTP response through `Synchronizer`.
+
+All messaging channels are in-memory by default. There is no external broker configuration in the current implementation.
+
+## Requirements
+
+- JDK 23
+- Maven 3.9 or newer
+- Docker, only if building container images
+
+The Maven parent currently uses Quarkus `3.32.3`, Lombok `1.18.36`, JUnit Jupiter `5.10.2`, and Mockito `5.20.0`.
+
+## Run Locally
+
+From the repository root:
+
 ```bash
-git clone https://github.com/andreykolchev/galaxy.git
+mvn quarkus:dev -pl app -am
 ```
 
-### Step 2: Engage the hyperdrive (Dev Mode)
-```bash
-# Run from the root of the project
-mvn quarkus:dev -pl app
+The service starts on the default Quarkus port:
+
+```text
+http://localhost:8080
 ```
 
-### Step 3: Package and Run (Production Mode)
-```bash
-mvn clean package
-java -jar app/target/quarkus-app/quarkus-run.jar
+## API
+
+### Check Holocron Access
+
+```http
+POST /joda/access
+Content-Type: application/json
 ```
 
-### Step 4: Send a POST request to the Force
-```bash
-curl -X POST http://localhost:8080/joda/access \
-  -H "Content-Type: application/json" \
-  -d '{"jediId":"obiwan", "holocronId":"sith_artifacts"}'
-```
+Request body:
 
-#### Expected Transmission
 ```json
 {
-  "sagaId": "4f9f-1138-42bb",
+  "jediId": "obiwan",
+  "holocronId": "sith_artifacts"
+}
+```
+
+Example curl:
+
+```bash
+curl -X POST "http://localhost:8080/joda/access" \
+  -H "Content-Type: application/json" \
+  -d '{"jediId":"obiwan","holocronId":"sith_artifacts"}'
+```
+
+Example response:
+
+```json
+{
+  "sagaId": "2f97ec71-0cae-42c4-9a42-70e0f0fa9f9a",
   "jediId": "obiwan",
   "holocronId": "sith_artifacts",
   "rank": "MASTER",
-  "accessLevels": ["MASTER"],
+  "accessLevels": [
+    "MASTER"
+  ],
   "granted": true
 }
 ```
 
-> 🧙‍♂️ “The Force is strong with this one.”
+## Seed Data
 
----
+Jedi ranks are hard-coded in `JediService`:
 
-## 🧩 How the Force Flows
+| `jediId` | Rank |
+| --- | --- |
+| `anakin` | `KNIGHT` |
+| `obiwan` | `MASTER` |
+| `ahsoka` | `PADAWAN` |
+| anything else | `YOUNGLING` |
 
-1. **JodaController** receives an access request.  
-2. A **Saga begins** (JodaSagaOrchestrator).  
-3. The **Jedi module** checks the Jedi’s rank.  
-4. The **Holocron module** checks who may read it.  
-5. **Joda** combines the results → decides access fate.  
-6. A **ForceAccessDecisionEvent** returns balance (or denial).
+Holocron access rules are hard-coded in `HolocronService`:
 
-All of this happens **asynchronously** using **Virtual Threads** and **EventChannels**,  
-because even Jedi Masters shouldn’t block threads.
+| `holocronId` | Allowed ranks |
+| --- | --- |
+| `sith_artifacts` | `MASTER` |
+| `jedi_archives` | `PADAWAN`, `KNIGHT`, `MASTER` |
+| `youngling_lessons` | `YOUNGLING`, `PADAWAN` |
+| anything else | none |
 
----
+## Build and Test
 
-## 🌠 Sample Saga Log
+Run tests:
 
+```bash
+mvn test
 ```
-[INFO] GalaxyMain — Server started on port: 8080
-[INFO] JodaSagaOrchestrator — Saga: 1138 started.
-[INFO] JediService — Force rank of Jedi [obiwan] -> MASTER
-[INFO] HolocronService — Holocron [sith_artifacts] access levels -> [MASTER]
-[INFO] JodaSagaOrchestrator — Saga: 1138 completed: Force access: true
+
+Package the application:
+
+```bash
+mvn clean package
 ```
 
-> “Access granted, young Master. Read you may.”
+Run the packaged application:
 
----
+```bash
+java -jar app/target/quarkus-app/quarkus-run.jar
+```
 
-## 🧘 Core Philosophy
+## Container Image
 
-- **No frameworks. No YAML. Just the Force.**  
-- **DI with reflections** — but no dark side.  
-- **Virtual Threads** — because blocking is for stormtroopers.  
-- **Event-driven** — because synchronous calls are weak-minded.  
-- **Modular Monolith** — because even galaxies need order.
+Container image metadata is configured in `app/src/main/resources/application.properties`:
 
----
+```properties
+quarkus.container-image.group=galaxy
+quarkus.container-image.name=starwars-galaxy
+quarkus.container-image.tag=1.0.0
+```
 
-## 💫 Design Inspirations
+To build the image during packaging, enable Quarkus container image build:
 
-- Saga pattern → *for distributed serenity*  
-- Event channels → *for async harmony*  
-- Virtual threads → *for infinite concurrency*  
-- Yoda wisdom → *for naming conventions that make sense only after enlightenment*
+```bash
+mvn clean package -Dquarkus.container-image.build=true
+```
 
----
+## Developer Notes
 
-## 🧑‍💻 Developer Code of Conduct
-
-> “Do. Or do not. There is no NullPointerException.”  
-> — Master REST Yoda
-
----
-
-## 🪄 Future Episodes
-
-- **Episode VII** — The Framework Awakens (Again)  
-- **Episode VIII** — The Last Stacktrace  
-- **Episode IX** — Rise of the Modular Monolith  
-
----
-
-## 🧩 License
-
-This code is released under the **Jedi Public License (JPL)**.  
-You may use, modify, or extend it —  
-but you must **not fall to the dark side** (e.g., introduce blocking I/O).
-
----
-
-⭐ **May the Force (and Virtual Threads) be with you.**
+- `Synchronizer` bridges the asynchronous saga decision back to the synchronous HTTP response and has a default timeout of 30 seconds.
+- `@RunOnVirtualThread` is used on the REST handler and message handlers that can block.
+- `_doc/test.http` and `_doc/test.sh` contain ready-to-run request examples.
+- `LoadTester` is an optional local utility that ramps requests from 100 to 1000 RPS against `http://localhost:8080/joda/access` and attaches to the packaged app JVM for CPU and heap metrics.
